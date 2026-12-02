@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mini Car Racing</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#151923;color:#fff;font-family:system-ui,Arial;display:flex;justify-content:center;align-items:center;min-height:100vh}
+.wrap{width:min(94vw,440px);text-align:center} h1{font-size:24px;margin:10px 0}
+.hud{display:flex;justify-content:space-between;margin:8px 4px;font-weight:700}
+canvas{width:100%;height:auto;border:3px solid #495364;border-radius:12px;background:#2c8b45;display:block;touch-action:none}
+.controls{display:flex;justify-content:center;gap:24px;margin:12px}button{border:0;border-radius:12px;background:#ffca28;color:#171717;font-weight:800;font-size:24px;padding:12px 30px;cursor:pointer}
+#start{font-size:17px;background:#45c4ff;padding:12px 22px}.hint{font-size:13px;color:#c4cbd7;margin:6px}
+</style>
+</head>
+<body><div class="wrap">
+<h1>🏁 Mini Car Racing</h1>
+<div class="hud"><span>Score: <span id="score">0</span></span><span>Best: <span id="best">0</span></span></div>
+<canvas id="game" width="400" height="600"></canvas>
+<div class="controls"><button id="left">⬅</button><button id="right">➡</button></div>
+<button id="start">Start / Restart</button>
+<div class="hint">Use ← → arrow keys or buttons. Avoid the other cars!</div>
+</div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const scoreEl=document.getElementById('score'),bestEl=document.getElementById('best');
+let player={x:180,y:490,w:42,h:74},traffic=[],score=0,best=0,playing=false,frame=0,speed=4,keys={};
+let audioCtx=null, musicTimer=null, musicStep=0;
+function startMusic(){
+  if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==='suspended') audioCtx.resume();
+  if(musicTimer) return;
+  const notes=[392,494,587,494,440,523,659,523,392,494,587,784,659,587,494,440];
+  musicTimer=setInterval(()=>{
+    if(!audioCtx||audioCtx.state!=='running') return;
+    const osc=audioCtx.createOscillator(), gain=audioCtx.createGain();
+    osc.type='triangle'; osc.frequency.value=notes[musicStep%notes.length];
+    gain.gain.setValueAtTime(0.0001,audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.045,audioCtx.currentTime+0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+0.18);
+    osc.connect(gain);gain.connect(audioCtx.destination);
+    osc.start();osc.stop(audioCtx.currentTime+0.19);musicStep++;
+  },210);
+}
+
+bestEl.textContent=best;
+function car(x,y,w,h,color,playerCar=false){
+ ctx.fillStyle=color;ctx.fillRect(x,y,w,h);
+ ctx.fillStyle='#bfeaff';ctx.fillRect(x+7,y+9,w-14,17);
+ ctx.fillStyle='#20242b';ctx.fillRect(x+5,y+32,w-10,18);
+ ctx.fillStyle='#dce6ef';ctx.fillRect(x+7,y+h-15,8,7);ctx.fillRect(x+w-15,y+h-15,8,7);
+ ctx.fillStyle='#111';ctx.fillRect(x-3,y+12,5,17);ctx.fillRect(x+w-2,y+12,5,17);ctx.fillRect(x-3,y+h-24,5,17);ctx.fillRect(x+w-2,y+h-24,5,17);
+}
+function drawRoad(){
+ ctx.fillStyle='#287e3d';ctx.fillRect(0,0,400,600);
+ ctx.fillStyle='#4b4f58';ctx.fillRect(48,0,304,600);
+ ctx.fillStyle='#f5f5f5';ctx.fillRect(58,0,5,600);ctx.fillRect(337,0,5,600);
+ ctx.fillStyle='#fff';for(let y=-40+(frame*speed%80);y<620;y+=80){ctx.fillRect(146,y,7,42);ctx.fillRect(247,y,7,42);}
+}
+function draw(){
+ drawRoad();traffic.forEach(c=>car(c.x,c.y,c.w,c.h,c.color));car(player.x,player.y,player.w,player.h,'#e53935',true);
+ if(!playing){ctx.fillStyle='rgba(0,0,0,.58)';ctx.fillRect(0,0,400,600);ctx.fillStyle='white';ctx.textAlign='center';ctx.font='bold 30px system-ui';ctx.fillText(score?'CRASH!':'READY?',200,265);ctx.font='18px system-ui';ctx.fillText(score?'Press Start to try again':'Press Start to race',200,305);}
+}
+function reset(){startMusic();player.x=179;traffic=[];score=0;frame=0;speed=4;playing=true;scoreEl.textContent=0;loop();}
+function loop(){
+ if(!playing){draw();return}
+ frame++;if(keys.ArrowLeft||keys.left)player.x-=5;if(keys.ArrowRight||keys.right)player.x+=5;
+ player.x=Math.max(66,Math.min(292,player.x));
+ if(frame%Math.max(28,66-Math.floor(score/80))===0){let lane=[82,181,280][Math.floor(Math.random()*3)];traffic.push({x:lane,y:-90,w:42,h:74,color:['#2196f3','#ff9800','#9c27b0','#00bcd4'][Math.floor(Math.random()*4)]});}
+ traffic.forEach(c=>c.y+=speed);traffic=traffic.filter(c=>c.y<650);
+ for(const c of traffic){if(player.x<c.x+c.w-6&&player.x+player.w>c.x+6&&player.y<c.y+c.h-8&&player.y+player.h>c.y+8){playing=false;best=Math.max(best,score);bestEl.textContent=best;draw();return;}}
+ score++;speed=Math.min(9,4+score/500);scoreEl.textContent=score;draw();requestAnimationFrame(loop);
+}
+document.getElementById('start').onclick=reset;
+document.getElementById('left').onpointerdown=()=>keys.left=true;document.getElementById('left').onpointerup=()=>keys.left=false;document.getElementById('left').onpointerleave=()=>keys.left=false;
+document.getElementById('right').onpointerdown=()=>keys.right=true;document.getElementById('right').onpointerup=()=>keys.right=false;document.getElementById('right').onpointerleave=()=>keys.right=false;
+window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){keys[e.key]=true;e.preventDefault();}});window.addEventListener('keyup',e=>keys[e.key]=false);
+draw();
+</script></body></html>
